@@ -40,13 +40,35 @@ td select.publisher-select{width:100%;min-width:150px;padding:7px 5px;border:1px
 @media(max-width:850px){.meta{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:480px){header{padding:20px 16px}.meta{grid-template-columns:1fr 1fr}.card{padding:13px}button,.file-label{flex:1;text-align:center}}
 @media print{
- body{background:white;font-size:10px}header{background:white!important;color:#111;padding:0 0 12px;border-bottom:2px solid #222}
- header p{color:#333}main{max-width:none;margin:0;padding:10px 0}
- .toolbar,.footer-note,.no-print{display:none!important}.card{box-shadow:none;border:0;padding:5px 0;margin:0 0 12px;break-inside:avoid}
- .card h2{font-size:13px;color:#111;margin-bottom:6px}.meta{gap:6px}.field label{font-size:9px}.field input{border:0;border-bottom:1px solid #555;border-radius:0;padding:2px;font-size:10px}
- table{min-width:0;font-size:9px}th,td{padding:3px 4px;border:1px solid #555}th{background:#eee!important;color:#111;font-size:8px}
- td input{border:0;padding:1px;font-size:9px;background:transparent}td input[type=number]{min-width:0}
- @page{size:A4 landscape;margin:10mm}
+ @page{size:A4 portrait;margin:8mm}
+ html,body{width:100%;margin:0!important;padding:0!important;background:#fff!important;color:#111!important;font-size:8px;line-height:1.2;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+ header{background:#fff!important;color:#111!important;padding:0 0 5px!important;border-bottom:1px solid #333}
+ header h1{font-size:15px!important;margin:0 0 2px!important}header p{font-size:8px;color:#333!important}
+ main{width:100%!important;max-width:none!important;margin:0!important;padding:5px 0 0!important}
+ .toolbar,.footer-note,.no-print{display:none!important}
+ .card{background:#fff!important;box-shadow:none!important;border:0!important;border-radius:0!important;padding:3px 0!important;margin:0 0 7px!important;break-inside:avoid;page-break-inside:avoid}
+ .card h2{font-size:10px!important;color:#111!important;margin:0 0 4px!important}
+ .section-sub{font-size:7px!important;margin:0 0 3px!important}
+ .meta{grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:3px 8px!important}
+ .field label{font-size:7px!important;margin:0!important}.field input{width:100%;border:0!important;border-bottom:1px solid #777!important;border-radius:0!important;padding:1px 2px!important;font-size:8px!important;background:transparent!important}
+ .table-wrap{overflow:visible!important;width:100%!important}
+ table{width:100%!important;min-width:0!important;table-layout:fixed!important;border-collapse:collapse!important;font-size:7px!important}
+ th,td{padding:2px 2px!important;border:1px solid #555!important;overflow-wrap:anywhere;word-break:normal;vertical-align:middle!important}
+ th{background:#eee!important;color:#111!important;font-size:6.5px!important;line-height:1.1!important;text-align:center!important}
+ th small{font-size:5.5px!important}
+ /* Columnas compactas para que las siete columnas entren en A4 vertical. */
+ table[id="publishers"] th:nth-child(1),table[id="regular"] th:nth-child(1),table[id="auxiliary"] th:nth-child(1){width:5%!important}
+ table[id="publishers"] th:nth-child(2),table[id="regular"] th:nth-child(2),table[id="auxiliary"] th:nth-child(2){width:20%!important}
+ table[id="publishers"] th:nth-child(3),table[id="regular"] th:nth-child(3),table[id="auxiliary"] th:nth-child(3){width:16%!important}
+ table[id="publishers"] th:nth-child(4),table[id="regular"] th:nth-child(4),table[id="auxiliary"] th:nth-child(4){width:10%!important}
+ table[id="publishers"] th:nth-child(5),table[id="regular"] th:nth-child(5),table[id="auxiliary"] th:nth-child(5){width:12%!important}
+ table[id="publishers"] th:nth-child(6),table[id="regular"] th:nth-child(6),table[id="auxiliary"] th:nth-child(6){width:17%!important}
+ table[id="publishers"] th:nth-child(7),table[id="regular"] th:nth-child(7),table[id="auxiliary"] th:nth-child(7){width:20%!important}
+ td input,td select{max-width:100%!important;min-width:0!important;width:100%!important;border:0!important;border-radius:0!important;padding:1px!important;font-size:7px!important;background:transparent!important;color:#111!important}
+ td input[type="checkbox"]{width:10px!important;height:10px!important;min-width:10px!important;appearance:auto!important}
+ td input[type="number"]{text-align:center!important}
+ tfoot td,.total-row td{background:#eee!important;font-weight:bold!important}
+ .card:last-of-type{break-inside:avoid}
 }
 </style>
 </head>
