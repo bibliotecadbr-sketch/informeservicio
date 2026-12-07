@@ -81,6 +81,7 @@ td select.publisher-select{width:100%;min-width:150px;padding:7px 5px;border:1px
   <div class="toolbar">
     <button onclick="saveNow()">Guardar informe</button>
     <button class="secondary" onclick="toggleRoster()">Administrar publicadores</button>
+    <button class="secondary" onclick="toggleSecretary()">Secretario</button>
     <button class="secondary" onclick="exportJSON()">Exportar JSON</button>
     <button class="secondary" onclick="document.getElementById('jsonFile').click()">Importar JSON</button>
     <input id="jsonFile" type="file" accept=".json,application/json" onchange="importJSON(event)">
@@ -95,6 +96,17 @@ td select.publisher-select{width:100%;min-width:150px;padding:7px 5px;border:1px
     <p class="section-sub">Agrega, modifica o elimina nombres. La lista estará disponible en los desplegables de todas las secciones.</p>
     <div class="add-roster"><input id="newPublisherName" type="text" placeholder="Nombre y apellidos del publicador"><button onclick="addPublisher()">Agregar publicador</button></div>
     <div id="rosterList" class="roster-list"></div>
+  </section>
+
+  <section class="card no-print" id="secretaryPanel" hidden>
+    <h2>Secretario de la congregación</h2>
+    <p class="section-sub">Importa los informes JSON enviados por los superintendentes. Puedes conservar hasta 10 informes de grupos distintos. La importación no reemplaza el informe que estás editando.</p>
+    <div class="add-roster">
+      <input id="secretaryFiles" type="file" accept=".json,application/json" multiple onchange="importSecretaryReports(event)">
+      <button class="secondary" onclick="document.getElementById('secretaryFiles').click()">Seleccionar informes JSON</button>
+      <span id="secretaryCount" class="status">0 de 10 informes</span>
+    </div>
+    <div id="secretaryList" class="roster-list"></div>
   </section>
 
   <section class="card">
@@ -143,7 +155,9 @@ td select.publisher-select{width:100%;min-width:150px;padding:7px 5px;border:1px
 <script>
 const STORAGE_KEY='informes_predicacion_local_v1';
 const ROSTER_KEY='informes_predicacion_publicadores_v1';
+const SECRETARY_KEY='informes_predicacion_secretaria_v1';
 let publisherRoster=[];
+let secretaryReports=[];
 const sections={publishers:13,regular:5,auxiliary:6};
 let saveTimer=null;
 function rowHTML(i,id){return `<tr><td class="num"><span>${String(i+1).padStart(2,'0')}</span><button type="button" class="row-remove no-print" title="Eliminar fila" onclick="removeRow('${id}',${i})">−</button></td><td><select aria-label="Nombre ${i+1}" data-field="name" class="publisher-select"><option value="">Seleccionar publicador</option></select></td><td style="text-align:center"><input aria-label="Participación en el ministerio ${i+1}" data-field="participated" type="checkbox" style="width:20px;height:20px"></td><td><input aria-label="Cursos bíblicos ${i+1}" data-field="studies" type="number" min="0" step="1" value="0"></td><td style="text-align:center"><input aria-label="Precursor auxiliar ${i+1}" data-field="auxiliary" type="checkbox" style="width:20px;height:20px"></td><td><input aria-label="Horas (precursor o misionero) ${i+1}" data-field="hours" type="number" min="0" step="1" value="0"></td><td><input aria-label="Notas ${i+1}" data-field="observations" type="text"></td></tr>`}
@@ -153,6 +167,13 @@ function addPublisher(){const input=document.getElementById('newPublisherName');
 function editPublisher(index){const next=prompt('Modificar nombre del publicador:',publisherRoster[index]);if(next===null)return;const name=next.trim();if(!name){alert('El nombre no puede quedar vacío.');return}publisherRoster[index]=name;persistRoster()}
 function deletePublisher(index){const name=publisherRoster[index];if(!confirm(`¿Eliminar a ${name} de la lista de publicadores? Los informes ya registrados no se borran.`))return;publisherRoster.splice(index,1);persistRoster()}
 function renderRoster(){refreshNameDropdowns();const box=document.getElementById('rosterList');if(!box)return;if(!publisherRoster.length){box.innerHTML='<p class="section-sub">Todavía no hay publicadores registrados.</p>';return}box.innerHTML=publisherRoster.map((name,i)=>`<div class="roster-item"><span class="roster-name">${escapeHTML(name)}</span><span class="roster-actions"><button class="secondary" onclick="editPublisher(${i})">Modificar</button><button class="danger" onclick="deletePublisher(${i})">Eliminar</button></span></div>`).join('')}
+function toggleSecretary(){const panel=document.getElementById('secretaryPanel');panel.hidden=!panel.hidden;if(!panel.hidden){renderSecretary();panel.scrollIntoView({behavior:'smooth',block:'start'})}}
+function saveSecretary(){localStorage.setItem(SECRETARY_KEY,JSON.stringify(secretaryReports));renderSecretary()}
+function isReportJSON(data){return data&&typeof data==='object'&&data.app==='Informes de Predicación'&&data.general&&Array.isArray(data.publishers)&&Array.isArray(data.regular)&&Array.isArray(data.auxiliary)}
+async function importSecretaryReports(event){const files=[...(event.target.files||[])];event.target.value='';if(!files.length)return;let added=0;const errors=[];for(const file of files){if(secretaryReports.length>=10){errors.push('Se alcanzó el límite de 10 informes.');break}try{const data=JSON.parse(await file.text());if(!isReportJSON(data))throw new Error('El archivo no tiene el formato de un informe de predicación válido.');const group=String(data.general.group||'').trim();const year=String(data.general.year||'').trim();const month=String(data.general.month||'').trim();const duplicate=secretaryReports.some(r=>String(r.general?.group||'').trim()===group&&String(r.general?.year||'').trim()===year&&String(r.general?.month||'').trim().toUpperCase()===month.toUpperCase());if(duplicate)throw new Error(`Ya existe un informe para el grupo ${group||'(sin número)'}, ${month} ${year}.`);secretaryReports.push({id:Date.now().toString(36)+'-'+Math.random().toString(36).slice(2,7),fileName:file.name,importedAt:new Date().toISOString(),general:data.general,publishers:data.publishers,regular:data.regular,auxiliary:data.auxiliary,updatedAt:data.updatedAt||null});added++}catch(err){errors.push(`${file.name}: ${err.message}`)}}saveSecretary();let message=`Se importaron ${added} informe(s). Total almacenado: ${secretaryReports.length} de 10.`;if(errors.length)message+='\n\nNo se importaron:\n'+errors.join('\n');alert(message)}
+function renderSecretary(){const list=document.getElementById('secretaryList');const count=document.getElementById('secretaryCount');if(!list||!count)return;count.textContent=`${secretaryReports.length} de 10 informes`;if(!secretaryReports.length){list.innerHTML='<p class="section-sub">Todavía no se han importado informes de los grupos.</p>';return}list.innerHTML=secretaryReports.map((r,i)=>{const g=r.general||{};const n=[...(r.publishers||[]),...(r.regular||[]),...(r.auxiliary||[])].filter(x=>x.name).length;return `<div class="roster-item"><div class="roster-name"><strong>Grupo ${escapeHTML(g.group||'Sin número')}</strong> · ${escapeHTML(g.month||'Mes no indicado')} ${escapeHTML(g.year||'')}<br><small>Superintendente: ${escapeHTML(g.supervisor||'No indicado')} · ${n} registros con nombre · Archivo: ${escapeHTML(r.fileName||'informe.json')}</small></div><span class="roster-actions"><button class="secondary" onclick="downloadSecretaryReport(${i})">Descargar</button><button class="danger" onclick="deleteSecretaryReport(${i})">Eliminar</button></span></div>`}).join('')}
+function downloadSecretaryReport(index){const r=secretaryReports[index];if(!r)return;const data={app:'Informes de Predicación',version:3,updatedAt:r.updatedAt||r.importedAt,general:r.general,publishers:r.publishers,regular:r.regular,auxiliary:r.auxiliary};download(new Blob([JSON.stringify(data,null,2)],{type:'application/json'}),`informe-grupo-${slug(r.general?.group||'grupo')}-${slug(r.general?.month||'mes')}-${r.general?.year||'ano'}.json`)}
+function deleteSecretaryReport(index){const r=secretaryReports[index];if(!r)return;if(!confirm(`¿Eliminar el informe del grupo ${r.general?.group||''}? Esta acción no afecta el archivo original del superintendente.`))return;secretaryReports.splice(index,1);saveSecretary()}
 function escapeHTML(value){return String(value).replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]))}
 function refreshNameDropdowns(){document.querySelectorAll('select[data-field="name"]').forEach(select=>{const current=select.value;const options=['<option value="">Seleccionar publicador</option>',...publisherRoster.map(name=>`<option value="${escapeHTML(name)}">${escapeHTML(name)}</option>`)];if(current&&!publisherRoster.includes(current))options.push(`<option value="${escapeHTML(current)}">${escapeHTML(current)} (no está en la lista)</option>`);select.innerHTML=options.join('');select.value=current})}
 function renumberRows(id){document.querySelectorAll(`#${id} tbody tr`).forEach((tr,i)=>{tr.querySelector('td.num').textContent=String(i+1).padStart(2,'0')})}
@@ -175,7 +196,7 @@ function loadData(data){
  refreshNameDropdowns();
  updateTotals();saveNow()
 }
-function restore(){try{publisherRoster=JSON.parse(localStorage.getItem(ROSTER_KEY)||'[]')}catch(e){publisherRoster=[]}renderRoster();const raw=localStorage.getItem(STORAGE_KEY);if(raw){try{loadData(JSON.parse(raw))}catch(e){console.warn(e)}}else{setVal('year',new Date().getFullYear());updateTotals()}}
+function restore(){try{publisherRoster=JSON.parse(localStorage.getItem(ROSTER_KEY)||'[]')}catch(e){publisherRoster=[]}try{secretaryReports=JSON.parse(localStorage.getItem(SECRETARY_KEY)||'[]');if(!Array.isArray(secretaryReports))secretaryReports=[];secretaryReports=secretaryReports.slice(0,10)}catch(e){secretaryReports=[]}renderRoster();renderSecretary();const raw=localStorage.getItem(STORAGE_KEY);if(raw){try{loadData(JSON.parse(raw))}catch(e){console.warn(e)}}else{setVal('year',new Date().getFullYear());updateTotals()}}
 function exportJSON(){const blob=new Blob([JSON.stringify(getData(),null,2)],{type:'application/json'});download(blob,`informe-predicacion-${val('year')||'ano'}-${slug(val('month')||'mes')}-grupo-${slug(val('group')||'grupo')}.json`)}
 function importJSON(event){const file=event.target.files[0];if(!file)return;const reader=new FileReader();reader.onload=()=>{try{loadData(JSON.parse(reader.result));alert('Informe importado correctamente.')}catch(e){alert('No se pudo importar: '+e.message)}event.target.value=''};reader.readAsText(file)}
 function xmlEscape(v){return String(v??'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&apos;')}
