@@ -80,8 +80,8 @@ tfoot td,.total-row td{background:#f0f4f9;font-weight:700}
     <h2>Publicadores</h2>
     <p class="section-sub">13 espacios para registrar los informes del grupo.</p>
     <div class="table-wrap"><table id="publishers">
-      <thead><tr><th class="num">N.º</th><th>Nombres/Apellidos</th><th>Publicaciones<br>(impresas y electrónicas)</th><th>Presentaciones<br>de videos</th><th>Horas</th><th>Revisitas</th><th>N.º de cursos bíblicos dirigidos</th></tr></thead>
-      <tbody></tbody><tfoot><tr class="total-row"><td colspan="2">Total</td><td id="pub-publications">0</td><td id="pub-videos">0</td><td id="pub-hours">0</td><td id="pub-visits">0</td><td id="pub-studies">0</td></tr></tfoot>
+      <thead><tr><th>Nombres/Apellidos</th><th>Participo en alguna faceta del ministerio durante el mes</th><th>N.º de cursos bíblicos dirigidos</th><th>Observaciones</th></tr></thead>
+      <tbody></tbody><tfoot><tr class="total-row"><td>Total de publicadores</td><td id="pub-participated">0</td><td id="pub-studies">0</td><td></td></tr></tfoot>
     </table></div>
   </section>
 
@@ -115,23 +115,25 @@ const STORAGE_KEY='informes_predicacion_local_v1';
 const columns=['publications','videos','hours','visits','studies'];
 const sections={publishers:13,regular:5,auxiliary:6};
 let saveTimer=null;
-function rowHTML(i){return `<tr><td class="num">${String(i+1).padStart(2,'0')}</td><td><input aria-label="Nombre ${i+1}" data-field="name" type="text"></td>${columns.map(c=>`<td><input aria-label="${c} ${i+1}" data-field="${c}" type="number" min="0" step="1" value="0"></td>`).join('')}</tr>`}
-function buildTables(){for(const [id,count] of Object.entries(sections)){const body=document.querySelector(`#${id} tbody`);body.innerHTML=Array.from({length:count},(_,i)=>rowHTML(i)).join('')}}
-function readSection(id){return [...document.querySelectorAll(`#${id} tbody tr`)].map(tr=>{const obj={};tr.querySelectorAll('input').forEach(input=>obj[input.dataset.field]=input.dataset.field==='name'?input.value:Number(input.value)||0);return obj})}
+function rowHTML(i,id){if(id==='publishers')return `<tr><td><input aria-label="Nombre ${i+1}" data-field="name" type="text"></td><td style="text-align:center"><input aria-label="Participó ${i+1}" data-field="participated" type="checkbox" style="width:20px;height:20px"></td><td><input aria-label="Cursos bíblicos ${i+1}" data-field="studies" type="number" min="0" step="1" value="0"></td><td><input aria-label="Observaciones ${i+1}" data-field="observations" type="text"></td></tr>`;return `<tr><td class="num">${String(i+1).padStart(2,'0')}</td><td><input aria-label="Nombre ${i+1}" data-field="name" type="text"></td>${columns.map(c=>`<td><input aria-label="${c} ${i+1}" data-field="${c}" type="number" min="0" step="1" value="0"></td>`).join('')}</tr>`}
+function buildTables(){for(const [id,count] of Object.entries(sections)){const body=document.querySelector(`#${id} tbody`);body.innerHTML=Array.from({length:count},(_,i)=>rowHTML(i,id)).join('')}}
+function readSection(id){return [...document.querySelectorAll(`#${id} tbody tr`)].map(tr=>{const obj={};tr.querySelectorAll('input').forEach(input=>obj[input.dataset.field]=input.type==='checkbox'?input.checked:(['name','observations'].includes(input.dataset.field)?input.value:Number(input.value)||0));return obj})}
 function getData(){return {app:'Informes de Predicación',version:1,updatedAt:new Date().toISOString(),general:{year:val('year'),month:val('month'),group:val('group'),supervisor:val('supervisor'),assistant:val('assistant')},publishers:readSection('publishers'),regular:readSection('regular'),auxiliary:readSection('auxiliary')}}
 function val(id){return document.getElementById(id).value}
 function setVal(id,v){document.getElementById(id).value=v??''}
 function sumSection(rows){const t={};columns.forEach(c=>t[c]=rows.reduce((s,r)=>s+(Number(r[c])||0),0));return t}
 function updateTotals(){
- const sums={};for(const id of Object.keys(sections)){sums[id]=sumSection(readSection(id));columns.forEach(c=>document.getElementById((id==='publishers'?'pub':id==='regular'?'reg':'aux')+'-'+c).textContent=sums[id][c])}
- columns.forEach(c=>document.getElementById('all-'+c).textContent=sums.publishers[c]+sums.regular[c]+sums.auxiliary[c]);
+ const publisherRows=readSection('publishers');const participated=publisherRows.filter(r=>r.participated).length;const publisherStudies=publisherRows.reduce((n,r)=>n+(Number(r.studies)||0),0);
+ document.getElementById('pub-participated').textContent=participated+' de '+publisherRows.length;document.getElementById('pub-studies').textContent=publisherStudies;
+ const sums={};for(const id of ['regular','auxiliary']){sums[id]=sumSection(readSection(id));columns.forEach(c=>document.getElementById((id==='regular'?'reg':'aux')+'-'+c).textContent=sums[id][c])}
+ columns.forEach(c=>document.getElementById('all-'+c).textContent=(c==='studies'?publisherStudies:0)+sums.regular[c]+sums.auxiliary[c]);
 }
 function scheduleSave(){updateTotals();clearTimeout(saveTimer);saveTimer=setTimeout(saveNow,450)}
 function saveNow(){localStorage.setItem(STORAGE_KEY,JSON.stringify(getData()));const s=document.getElementById('status');s.textContent='Guardado: '+new Date().toLocaleTimeString();setTimeout(()=>s.textContent='Guardado local automático',2200)}
 function loadData(data){
  if(!data||typeof data!=='object')throw new Error('Archivo JSON no válido');
  const g=data.general||{};for(const k of ['year','month','group','supervisor','assistant'])setVal(k,g[k]??'');
- for(const id of Object.keys(sections)){const rows=Array.isArray(data[id])?data[id]:[];document.querySelectorAll(`#${id} tbody tr`).forEach((tr,i)=>{const r=rows[i]||{};tr.querySelectorAll('input').forEach(inp=>{const v=r[inp.dataset.field];inp.value=inp.dataset.field==='name'?(v??''):(Number(v)||0)})})}
+ for(const id of Object.keys(sections)){const rows=Array.isArray(data[id])?data[id]:[];document.querySelectorAll(`#${id} tbody tr`).forEach((tr,i)=>{const r=rows[i]||{};tr.querySelectorAll('input').forEach(inp=>{const v=r[inp.dataset.field];if(inp.type==='checkbox')inp.checked=Boolean(v);else if(['name','observations'].includes(inp.dataset.field))inp.value=v??'';else inp.value=Number(v)||0})})}
  updateTotals();saveNow()
 }
 function restore(){const raw=localStorage.getItem(STORAGE_KEY);if(raw){try{loadData(JSON.parse(raw))}catch(e){console.warn(e)}}else{setVal('year',new Date().getFullYear());updateTotals()}}
@@ -141,16 +143,16 @@ function xmlEscape(v){return String(v??'').replace(/&/g,'&amp;').replace(/</g,'&
 function exportExcel(){
  const d=getData();const titles=['N.º','Nombres/Apellidos','Publicaciones (impresas y electrónicas)','Presentaciones de videos','Horas','Revisitas','Número de cursos bíblicos dirigidos'];
  let rows=[];
- function addSection(label,key){rows.push([label]);rows.push(titles);d[key].forEach((r,i)=>rows.push([String(i+1).padStart(2,'0'),r.name,r.publications,r.videos,r.hours,r.visits,r.studies]));const t=sumSection(d[key]);rows.push(['Total','',t.publications,t.videos,t.hours,t.visits,t.studies]);rows.push([''])}
+ function addSection(label,key){rows.push([label]);if(key==='publishers'){rows.push(['Nombres/Apellidos','Participo en alguna faceta del ministerio durante el mes','N.º de cursos bíblicos dirigidos','Observaciones']);d[key].forEach(r=>rows.push([r.name,r.participated?'Sí':'No',r.studies,r.observations]));rows.push(['Total de publicadores',d[key].filter(r=>r.participated).length+' de '+d[key].length,d[key].reduce((n,r)=>n+(Number(r.studies)||0),0),'']);}else{rows.push(titles);d[key].forEach((r,i)=>rows.push([String(i+1).padStart(2,'0'),r.name,r.publications,r.videos,r.hours,r.visits,r.studies]));const t=sumSection(d[key]);rows.push(['Total','',t.publications,t.videos,t.hours,t.visits,t.studies]);}rows.push([''])}
  rows.push(['INFORMES DE PREDICACIÓN']);rows.push(['Año',d.general.year,'Mes',d.general.month,'Grupo N.º',d.general.group]);rows.push(['Superintendente',d.general.supervisor,'Auxiliar',d.general.assistant]);rows.push(['']);addSection('PUBLICADORES','publishers');addSection('PRECURSORES REGULARES','regular');addSection('PRECURSORES AUXILIARES','auxiliary');
- const all={};columns.forEach(c=>all[c]=['publishers','regular','auxiliary'].reduce((s,k)=>s+sumSection(d[k])[c],0));rows.push(['TOTAL GENERAL','',all.publications,all.videos,all.hours,all.visits,all.studies]);
+ const all={};columns.forEach(c=>all[c]=['regular','auxiliary'].reduce((s,k)=>s+sumSection(d[k])[c],0));all.studies+=d.publishers.reduce((n,r)=>n+(Number(r.studies)||0),0);rows.push(['TOTAL GENERAL','',all.publications,all.videos,all.hours,all.visits,all.studies]);
  const sheet=rows.map(row=>'<Row>'+row.map(v=>{const n=typeof v==='number';return `<Cell><Data ss:Type="${n?'Number':'String'}">${xmlEscape(v)}</Data></Cell>`}).join('')+'</Row>').join('');
  const xml=`<?xml version="1.0"?><Workbook xmlns="urn:schemas-microsoft-com:office:spreadsheet" xmlns:ss="urn:schemas-microsoft-com:office:spreadsheet"><Worksheet ss:Name="Informe"><Table>${sheet}</Table></Worksheet></Workbook>`;
  download(new Blob([xml],{type:'application/vnd.ms-excel;charset=utf-8'}),`informe-predicacion-${val('year')||'ano'}-${slug(val('month')||'mes')}.xls`)
 }
 function download(blob,name){const a=document.createElement('a');const url=URL.createObjectURL(blob);a.href=url;a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000)}
 function slug(s){return String(s).normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'')}
-function clearForm(){if(!confirm('¿Deseas limpiar todos los datos de este informe? Esta acción reemplazará el registro guardado en este navegador.'))return;document.querySelectorAll('main input:not([type=file])').forEach(i=>i.value=i.dataset.field==='name'?'':i.type==='number'?'0':'');setVal('year',new Date().getFullYear());updateTotals();saveNow()}
+function clearForm(){if(!confirm('¿Deseas limpiar todos los datos de este informe? Esta acción reemplazará el registro guardado en este navegador.'))return;document.querySelectorAll('main input:not([type=file])').forEach(i=>{if(i.type==='checkbox')i.checked=false;else i.value=i.type==='number'?'0':''});setVal('year',new Date().getFullYear());updateTotals();saveNow()}
 buildTables();document.addEventListener('input',e=>{if(e.target.matches('main input'))scheduleSave()});restore();
 </script>
 </body></html>
