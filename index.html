@@ -202,12 +202,36 @@ function loadData(data){
  if(!data||typeof data!=='object')throw new Error('Archivo JSON no válido');
  if(Array.isArray(data.publisherRoster)){publisherRoster=data.publisherRoster;normalizeRoster();localStorage.setItem(ROSTER_KEY,JSON.stringify(publisherRoster));renderRoster()}else{refreshNameDropdowns()}
  const g=data.general||{};for(const k of ['year','month','group','supervisor','assistant'])setVal(k,g[k]??'');
- for(const id of Object.keys(sections)){const rows=Array.isArray(data[id])?data[id]:[];const body=document.querySelector(`#${id} tbody`);body.innerHTML=Array.from({length:Math.max(1,rows.length)},(_,i)=>rowHTML(i,id)).join('');rows.forEach((r,i)=>{const tr=body.rows[i];tr.querySelectorAll('input,select').forEach(inp=>{const v=r[inp.dataset.field];if(inp.type==='checkbox')inp.checked=Boolean(v);else if(['name','observations'].includes(inp.dataset.field))inp.value=v??'';else inp.value=Number(v)||0})});renumberRows(id)}
+ for(const id of Object.keys(sections)){
+  const rows=Array.isArray(data[id])?data[id]:[];
+  const body=document.querySelector(`#${id} tbody`);
+  body.innerHTML=Array.from({length:Math.max(1,rows.length)},(_,i)=>rowHTML(i,id)).join('');
+  // Crear las opciones antes de asignar el nombre almacenado.
+  refreshNameDropdowns();
+  rows.forEach((r,i)=>{
+   const tr=body.rows[i];
+   tr.querySelectorAll('input,select').forEach(inp=>{
+    const field=inp.dataset.field, v=r[field];
+    if(inp.type==='checkbox')inp.checked=(v===true||v==='true'||v===1||v==='1'||v==='Sí'||v==='Si');
+    else if(field==='name'){
+     const name=String(v??'').trim();
+     if(name&&!Array.from(inp.options).some(opt=>opt.value===name)){
+      const option=document.createElement('option');
+      option.value=name; option.textContent=name+' (no está en la lista)';
+      inp.appendChild(option);
+     }
+     inp.value=name;
+    }else if(field==='observations')inp.value=v??'';
+    else inp.value=Number(v)||0;
+   });
+  });
+  renumberRows(id);
+ }
  refreshNameDropdowns();
  updateTotals();saveNow()
 }
 function restore(){const raw=localStorage.getItem(STORAGE_KEY);try{const savedRoster=localStorage.getItem(ROSTER_KEY);if(savedRoster!==null){publisherRoster=JSON.parse(savedRoster)}else if(raw){const legacy=JSON.parse(raw);publisherRoster=Array.isArray(legacy.publisherRoster)?legacy.publisherRoster:[]}else{publisherRoster=[]}normalizeRoster();localStorage.setItem(ROSTER_KEY,JSON.stringify(publisherRoster))}catch(e){console.warn('No se pudo restaurar la lista de publicadores:',e);publisherRoster=[]}try{secretaryReports=JSON.parse(localStorage.getItem(SECRETARY_KEY)||'[]');if(!Array.isArray(secretaryReports))secretaryReports=[];secretaryReports=secretaryReports.slice(0,10)}catch(e){secretaryReports=[]}renderRoster();renderSecretary();if(raw){try{const data=JSON.parse(raw);if(Array.isArray(data.publisherRoster)&&localStorage.getItem(ROSTER_KEY)===null){publisherRoster=data.publisherRoster;normalizeRoster();localStorage.setItem(ROSTER_KEY,JSON.stringify(publisherRoster));renderRoster()}loadData({...data,publisherRoster})}catch(e){console.warn(e)}}else{setVal('year',new Date().getFullYear());updateTotals()}}
-function exportJSON(){const blob=new Blob([JSON.stringify(getData(),null,2)],{type:'application/json'});download(blob,`informe-predicacion-${val('year')||'ano'}-${slug(val('month')||'mes')}-grupo-${slug(val('group')||'grupo')}.json`)}
+function exportJSON(){saveNow();const data=getData();const blob=new Blob([JSON.stringify(data,null,2)],{type:'application/json'});download(blob,`informe-predicacion-${val('year')||'ano'}-${slug(val('month')||'mes')}-grupo-${slug(val('group')||'grupo')}.json`)}
 function importJSON(event){const file=event.target.files[0];if(!file)return;const reader=new FileReader();reader.onload=()=>{try{loadData(JSON.parse(reader.result));alert('Informe importado correctamente.')}catch(e){alert('No se pudo importar: '+e.message)}event.target.value=''};reader.readAsText(file)}
 function xmlEscape(v){return String(v??'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&apos;')}
 function exportExcel(){
