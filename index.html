@@ -3,8 +3,8 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<meta name="theme-color" content="#17365d">AC
-<title>Informes de Predicación</title>
+<meta name="theme-color" content="#17365d">
+<title>Informes de Predicación</title>A
 <style>
 :root{--navy:#17365d;--blue:#24558a;--ink:#202b38;--muted:#657386;--line:#d8e0e9;--bg:#f3f6fa;--white:#fff;--green:#18794e;--red:#b42318}
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 Arial,Helvetica,sans-serif}
@@ -280,7 +280,7 @@ function xmlElementToObject(node){
 }
 function convertTswinXML(event){
  const file=event.target.files&&event.target.files[0];event.target.value='';if(!file)return;
- if(!/\\.xml$/i.test(file.name)){alert('Selecciona un archivo XML exportado por TSWIN.');return}
+ if(!/\.xml$/i.test(file.name)){alert('Selecciona un archivo XML exportado por TSWIN.');return}
  const reader=new FileReader();
  reader.onload=()=>{
   try{
@@ -307,7 +307,7 @@ function convertTswinXML(event){
    };
    const json=JSON.stringify(data,null,2);
    const blob=new Blob([json],{type:'application/json;charset=utf-8'});
-   const base=file.name.replace(/\\.xml$/i,'').replace(/[^a-z0-9_-]+/gi,'-');
+   const base=file.name.replace(/\.xml$/i,'').replace(/[^a-z0-9_-]+/gi,'-');
    download(blob,`${base||'tswin'}-convertido.json`);
    const note=document.getElementById('status');
    if(note)note.textContent=`TSWIN convertido: ${pubs.length} publicadores`;
