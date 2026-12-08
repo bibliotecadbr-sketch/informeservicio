@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="theme-color" content="#17365d">
-<title>Informes de Predicación</title>A
+<title>Informes de Predicación</title>
 <style>
 :root{--navy:#17365d;--blue:#24558a;--ink:#202b38;--muted:#657386;--line:#d8e0e9;--bg:#f3f6fa;--white:#fff;--green:#18794e;--red:#b42318}
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 Arial,Helvetica,sans-serif}
@@ -97,6 +97,8 @@ td select.publisher-select{width:100%;min-width:150px;padding:7px 5px;border:1px
     <button class="secondary" onclick="exportExcel()">Exportar Excel</button>
     <button class="secondary" onclick="document.getElementById('tswinXmlFile').click()">Convertir XML TSWIN a JSON</button>
     <input id="tswinXmlFile" type="file" accept=".xml,text/xml,application/xml" onchange="convertTswinXML(event)">
+    <button class="secondary" onclick="document.getElementById('tswinJsonFile').click()">Importar publicadores TSWIN (JSON)</button>
+    <input id="tswinJsonFile" type="file" accept=".json,application/json" onchange="previewTswinJSON(event)" style="display:none">
     <button class="secondary" onclick="exportFullBackup()">Respaldo completo</button>
     <button class="secondary" onclick="document.getElementById('backupFile').click()">Restaurar respaldo</button>
     <input id="backupFile" type="file" accept=".json,application/json" onchange="importFullBackup(event)">
@@ -110,6 +112,19 @@ td select.publisher-select{width:100%;min-width:150px;padding:7px 5px;border:1px
     <p class="section-sub">Registra cada persona y marca su categoría. Su nombre aparecerá únicamente en la columna Nombres/Apellidos de la sección correspondiente. Una persona puede pertenecer a más de una categoría.</p>
     <div class="add-roster"><input id="newPublisherName" type="text" placeholder="Nombre y apellidos"><button onclick="addPublisher()">Agregar persona</button></div>
     <div class="table-wrap"><table class="roster-admin"><thead><tr><th>Nombres/Apellidos</th><th>Publicador</th><th>Precursor auxiliar</th><th>Precursor regular</th><th>Acciones</th></tr></thead><tbody id="rosterTableBody"></tbody></table></div>
+  </section>
+
+  <section class="card no-print" id="tswinImportPanel" hidden>
+    <h2>Importar publicadores desde TSWIN</h2>
+    <p class="section-sub" id="tswinImportSummary">Vista previa del archivo seleccionado.</p>
+    <div class="table-wrap" style="max-height:320px;overflow:auto">
+      <table><thead><tr><th>N.º</th><th>Nombres y apellidos</th><th>Grupo TSWIN</th><th>Precursor auxiliar</th><th>Precursor regular</th></tr></thead><tbody id="tswinImportPreview"></tbody></table>
+    </div>
+    <p class="section-sub">La importación combina los nombres con la lista actual y no elimina registros existentes. TSWIN no proporciona en este archivo una marca fiable de precursor regular; esa categoría quedará sin marcar para que puedas revisarla.</p>
+    <div class="section-tools">
+      <button type="button" onclick="applyTswinImport()">Importar y combinar con mi lista</button>
+      <button type="button" class="secondary" onclick="cancelTswinImport()">Cancelar</button>
+    </div>
   </section>
 
   <section class="card no-print" id="secretaryPanel" hidden>
@@ -181,6 +196,7 @@ const SECRETARY_KEY='informes_predicacion_secretaria_v1';
 const BACKUP_KEY='informes_predicacion_respaldos_v1';
 let publisherRoster=[];
 let secretaryReports=[];
+let pendingTswinRoster=[];
 const sections={publishers:13,regular:5,auxiliary:6};
 let saveTimer=null;
 function rowHTML(i,id){return `<tr><td class="num"><span>${String(i+1).padStart(2,'0')}</span><button type="button" class="row-remove no-print" title="Eliminar fila" onclick="removeRow('${id}',${i})">−</button></td><td><select aria-label="Nombre ${i+1}" data-field="name" class="publisher-select"><option value="">Seleccionar publicador</option></select></td><td style="text-align:center"><input aria-label="Participación en el ministerio ${i+1}" data-field="participated" type="checkbox" style="width:20px;height:20px"></td><td><input aria-label="Cursos bíblicos ${i+1}" data-field="studies" type="number" min="0" step="1" value="0"></td><td style="text-align:center"><input aria-label="Precursor auxiliar ${i+1}" data-field="auxiliary" type="checkbox" style="width:20px;height:20px"></td><td><input aria-label="Horas (precursor o misionero) ${i+1}" data-field="hours" type="number" min="0" step="1" value="0"></td><td><input aria-label="Notas ${i+1}" data-field="observations" type="text"></td></tr>`}
@@ -278,6 +294,82 @@ function xmlElementToObject(node){
  if(Object.keys(obj).length){if(text)obj['#text']=text;return obj;}
  return text;
 }
+
+function tswinNormalizeName(value){
+ return String(value||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLocaleLowerCase('es').replace(/\s+/g,' ').trim();
+}
+function tswinMonthValues(pub){
+ const months=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+ const values=[];
+ for(const month of months){
+  const raw=pub[month];
+  if(Array.isArray(raw))values.push(...raw);
+  else if(raw&&typeof raw==='object')values.push(raw);
+ }
+ return values.filter(x=>x&&typeof x==='object');
+}
+function tswinHasAuxiliary(pub){
+ return tswinMonthValues(pub).some(row=>String(row.Pio||'').trim().toLocaleLowerCase('es')==='aux');
+}
+function extractTswinRoster(data){
+ if(!data||data.formato!=='TSWIN_XML_CONVERTIDO'||!data.datos||!data.datos.Active)throw new Error('El archivo no tiene el formato JSON convertido de TSWIN.');
+ let records=data.datos.Active.Pub;
+ if(!Array.isArray(records))records=records?[records]:[];
+ if(!records.length)throw new Error('El archivo no contiene publicadores en Active/Pub.');
+ const seen=new Set();
+ return records.map(pub=>{
+  const name=[pub.fname,pub.lname].map(x=>String(x||'').trim()).filter(Boolean).join(' ')||String(pub.longname||'').trim();
+  if(!name)return null;
+  const key=tswinNormalizeName(name);
+  if(seen.has(key))return null;
+  seen.add(key);
+  return {name,publisher:true,auxiliary:tswinHasAuxiliary(pub),regular:false,tswinGroup:String(pub.group??'').trim()};
+ }).filter(Boolean);
+}
+async function previewTswinJSON(event){
+ const file=event.target.files&&event.target.files[0];event.target.value='';if(!file)return;
+ try{
+  const data=JSON.parse(await file.text());
+  pendingTswinRoster=extractTswinRoster(data);
+  const panel=document.getElementById('tswinImportPanel');
+  const body=document.getElementById('tswinImportPreview');
+  const auxiliary=pendingTswinRoster.filter(x=>x.auxiliary).length;
+  const existing=new Set(publisherRoster.map(x=>tswinNormalizeName(x.name)));
+  const duplicates=pendingTswinRoster.filter(x=>existing.has(tswinNormalizeName(x.name))).length;
+  document.getElementById('tswinImportSummary').textContent=`Archivo: ${file.name} · ${pendingTswinRoster.length} nombres válidos · ${auxiliary} identificados como precursores auxiliares · ${duplicates} ya existen y se combinarán sin duplicarlos.`;
+  body.innerHTML=pendingTswinRoster.map((item,i)=>`<tr><td class="num">${i+1}</td><td>${escapeHTML(item.name)}</td><td style="text-align:center">${escapeHTML(item.tswinGroup||'—')}</td><td style="text-align:center">${item.auxiliary?'Sí':'No'}</td><td style="text-align:center">Revisar</td></tr>`).join('');
+  panel.hidden=false;panel.scrollIntoView({behavior:'smooth',block:'start'});
+ }catch(error){pendingTswinRoster=[];alert('No se pudo preparar la importación TSWIN: '+error.message)}
+}
+function applyTswinImport(){
+ if(!pendingTswinRoster.length){alert('No hay registros preparados para importar.');return}
+ const incoming=pendingTswinRoster;
+ const index=new Map(publisherRoster.map((item,i)=>[tswinNormalizeName(item.name),i]));
+ let added=0,merged=0;
+ for(const person of incoming){
+  const key=tswinNormalizeName(person.name);
+  if(index.has(key)){
+   const current=publisherRoster[index.get(key)];
+   current.publisher=true;
+   current.auxiliary=!!(current.auxiliary||person.auxiliary);
+   merged++;
+  }else{
+   publisherRoster.push({name:person.name,publisher:true,auxiliary:person.auxiliary,regular:false});
+   index.set(key,publisherRoster.length-1);added++;
+  }
+ }
+ persistRoster();
+ pendingTswinRoster=[];
+ document.getElementById('tswinImportPanel').hidden=true;
+ updateDashboard();
+ alert(`Importación TSWIN completada.\n\nNuevos publicadores: ${added}\nNombres combinados con registros existentes: ${merged}\n\nNo se eliminó ningún registro. Revisa la categoría de precursor regular manualmente en «Administrar publicadores».`);
+}
+function cancelTswinImport(){
+ pendingTswinRoster=[];
+ document.getElementById('tswinImportPanel').hidden=true;
+ document.getElementById('tswinImportPreview').innerHTML='';
+}
+
 function convertTswinXML(event){
  const file=event.target.files&&event.target.files[0];event.target.value='';if(!file)return;
  if(!/\.xml$/i.test(file.name)){alert('Selecciona un archivo XML exportado por TSWIN.');return}
