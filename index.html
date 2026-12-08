@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<meta name="theme-color" content="#17365d">
+<meta name="theme-color" content="#17365d">AC
 <title>Informes de Predicación</title>
 <style>
 :root{--navy:#17365d;--blue:#24558a;--ink:#202b38;--muted:#657386;--line:#d8e0e9;--bg:#f3f6fa;--white:#fff;--green:#18794e;--red:#b42318}
@@ -95,6 +95,8 @@ td select.publisher-select{width:100%;min-width:150px;padding:7px 5px;border:1px
     <button class="secondary" onclick="document.getElementById('jsonFile').click()">Importar JSON</button>
     <input id="jsonFile" type="file" accept=".json,application/json" onchange="importJSON(event)">
     <button class="secondary" onclick="exportExcel()">Exportar Excel</button>
+    <button class="secondary" onclick="document.getElementById('tswinXmlFile').click()">Convertir XML TSWIN a JSON</button>
+    <input id="tswinXmlFile" type="file" accept=".xml,text/xml,application/xml" onchange="convertTswinXML(event)">
     <button class="secondary" onclick="exportFullBackup()">Respaldo completo</button>
     <button class="secondary" onclick="document.getElementById('backupFile').click()">Restaurar respaldo</button>
     <input id="backupFile" type="file" accept=".json,application/json" onchange="importFullBackup(event)">
@@ -255,6 +257,67 @@ function exportFullBackup(){saveNow();const backup={app:'Informes de Predicació
 function importFullBackup(event){const file=event.target.files&&event.target.files[0];event.target.value='';if(!file)return;const reader=new FileReader();reader.onload=()=>{try{const backup=JSON.parse(reader.result);if(backup.app!=='Informes de Predicación - Respaldo completo'||!backup.currentReport)throw new Error('El archivo no es un respaldo completo válido.');if(!confirm('La restauración reemplazará el informe actual, la lista de publicadores y los informes del secretario de este navegador. ¿Deseas continuar?'))return;publisherRoster=Array.isArray(backup.publisherRoster)?backup.publisherRoster:[];normalizeRoster();localStorage.setItem(ROSTER_KEY,JSON.stringify(publisherRoster));secretaryReports=Array.isArray(backup.secretaryReports)?backup.secretaryReports.slice(0,10):[];saveSecretary();loadData({...backup.currentReport,publisherRoster});renderRoster();renderSecretary();alert('Respaldo restaurado correctamente.')}catch(e){alert('No se pudo restaurar el respaldo: '+e.message)}};reader.readAsText(file)}
 function restoreLastBackup(){let backups=[];try{backups=JSON.parse(localStorage.getItem(BACKUP_KEY)||'[]')}catch(e){}if(!backups.length){alert('No hay respaldos automáticos disponibles.');return}const b=backups[0];if(!confirm('¿Restaurar el último respaldo automático ('+new Date(b.savedAt).toLocaleString()+')? Se reemplazará el informe actual.'))return;loadData(b.data)}
 function restore(){const raw=localStorage.getItem(STORAGE_KEY);try{const savedRoster=localStorage.getItem(ROSTER_KEY);if(savedRoster!==null){publisherRoster=JSON.parse(savedRoster)}else if(raw){const legacy=JSON.parse(raw);publisherRoster=Array.isArray(legacy.publisherRoster)?legacy.publisherRoster:[]}else{publisherRoster=[]}normalizeRoster();localStorage.setItem(ROSTER_KEY,JSON.stringify(publisherRoster))}catch(e){console.warn('No se pudo restaurar la lista de publicadores:',e);publisherRoster=[]}try{secretaryReports=JSON.parse(localStorage.getItem(SECRETARY_KEY)||'[]');if(!Array.isArray(secretaryReports))secretaryReports=[];secretaryReports=secretaryReports.slice(0,10)}catch(e){secretaryReports=[]}renderRoster();renderSecretary();updateDashboard();if(raw){try{const data=JSON.parse(raw);if(Array.isArray(data.publisherRoster)&&localStorage.getItem(ROSTER_KEY)===null){publisherRoster=data.publisherRoster;normalizeRoster();localStorage.setItem(ROSTER_KEY,JSON.stringify(publisherRoster));renderRoster()}loadData({...data,publisherRoster})}catch(e){console.warn(e)}}else{setVal('year',new Date().getFullYear());updateTotals()}}
+
+function xmlElementToObject(node){
+ const obj={};
+ for(const attr of [...node.attributes])obj['@'+attr.name]=attr.value;
+ const elementChildren=[...node.children];
+ if(elementChildren.length){
+  for(const child of elementChildren){
+   const value=xmlElementToObject(child);
+   if(Object.prototype.hasOwnProperty.call(obj,child.tagName)){
+    if(!Array.isArray(obj[child.tagName]))obj[child.tagName]=[obj[child.tagName]];
+    obj[child.tagName].push(value);
+   }else obj[child.tagName]=value;
+  }
+  const text=[...node.childNodes].filter(n=>n.nodeType===Node.TEXT_NODE).map(n=>n.nodeValue).join('').trim();
+  if(text)obj['#text']=text;
+  return obj;
+ }
+ const text=(node.textContent||'').trim();
+ if(Object.keys(obj).length){if(text)obj['#text']=text;return obj;}
+ return text;
+}
+function convertTswinXML(event){
+ const file=event.target.files&&event.target.files[0];event.target.value='';if(!file)return;
+ if(!/\\.xml$/i.test(file.name)){alert('Selecciona un archivo XML exportado por TSWIN.');return}
+ const reader=new FileReader();
+ reader.onload=()=>{
+  try{
+   const parsed=new DOMParser().parseFromString(String(reader.result||''),'application/xml');
+   const parseError=parsed.querySelector('parsererror');
+   if(parseError)throw new Error('El archivo XML está mal formado o incompleto.');
+   const root=parsed.documentElement;
+   if(!root||root.tagName!=='PUBLIST')throw new Error('El archivo no tiene la estructura PUBLIST esperada de TSWIN.');
+   const agent=root.querySelector(':scope > Agent')?.textContent?.trim()||'';
+   if(agent.toLowerCase()!=='tswin')throw new Error('El archivo no identifica a TSWIN como sistema de origen.');
+   const active=root.querySelector(':scope > Active');
+   const pubs=active?[...active.children].filter(n=>n.tagName==='Pub'):[];
+   if(!pubs.length)throw new Error('No se encontraron registros de publicadores en Active/Pub.');
+   const data={
+    formato:'TSWIN_XML_CONVERTIDO',
+    version:1,
+    convertidoEn:new Date().toISOString(),
+    archivoOrigen:file.name,
+    sistema:agent,
+    fechaExportacion:root.querySelector(':scope > Date')?.textContent?.trim()||'',
+    cantidadDeclarada:Number(root.querySelector(':scope > Count')?.textContent||pubs.length),
+    cantidadConvertida:pubs.length,
+    datos:xmlElementToObject(root)
+   };
+   const json=JSON.stringify(data,null,2);
+   const blob=new Blob([json],{type:'application/json;charset=utf-8'});
+   const base=file.name.replace(/\\.xml$/i,'').replace(/[^a-z0-9_-]+/gi,'-');
+   download(blob,`${base||'tswin'}-convertido.json`);
+   const note=document.getElementById('status');
+   if(note)note.textContent=`TSWIN convertido: ${pubs.length} publicadores`;
+   alert(`Conversión completada.\\n\\nSistema: TSWIN\\nPublicadores encontrados: ${pubs.length}\\nArchivo JSON descargado.\\n\\nSe conservaron los campos, atributos, meses y datos originales del XML.`);
+  }catch(error){alert('No se pudo convertir el XML: '+error.message)}
+ };
+ reader.onerror=()=>alert('No se pudo leer el archivo XML.');
+ reader.readAsText(file,'UTF-8');
+}
+
 function exportJSON(){saveNow();const data=getData();const blob=new Blob([JSON.stringify(data,null,2)],{type:'application/json'});download(blob,`informe-predicacion-${val('year')||'ano'}-${slug(val('month')||'mes')}-grupo-${slug(val('group')||'grupo')}.json`)}
 function importJSON(event){const file=event.target.files[0];if(!file)return;const reader=new FileReader();reader.onload=()=>{try{loadData(JSON.parse(reader.result));alert('Informe importado correctamente.')}catch(e){alert('No se pudo importar: '+e.message)}event.target.value=''};reader.readAsText(file)}
 function xmlEscape(v){return String(v??'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&apos;')}
