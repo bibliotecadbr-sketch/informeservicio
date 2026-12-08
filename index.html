@@ -120,7 +120,7 @@ td select.publisher-select{width:100%;min-width:150px;padding:7px 5px;border:1px
     <div class="table-wrap" style="max-height:320px;overflow:auto">
       <table><thead><tr><th>N.º</th><th>Nombres y apellidos</th><th>Grupo TSWIN</th><th>Precursor auxiliar</th><th>Precursor regular</th></tr></thead><tbody id="tswinImportPreview"></tbody></table>
     </div>
-    <p class="section-sub">La importación combina los nombres con la lista actual y no elimina registros existentes. Las categorías se leen de los valores Pio de los meses exportados por TSWIN. Si el archivo no contiene una marca para alguna categoría, no se marcará automáticamente.</p>
+    <p class="section-sub">La importación combina los nombres con la lista actual y no elimina registros existentes. El grupo se importa desde el campo group del XML. Los valores 0 se conservan como 0; verifica si significan «sin grupo» en tu configuración de TSWIN. Las categorías se leen de los valores Pio de los meses exportados por TSWIN. Si el archivo no contiene una marca para alguna categoría, no se marcará automáticamente.</p>
     <div class="section-tools">
       <button type="button" onclick="applyTswinImport()">Importar y combinar con mi lista</button>
       <button type="button" class="secondary" onclick="cancelTswinImport()">Cancelar</button>
@@ -333,7 +333,7 @@ function extractTswinRoster(data){
   if(seen.has(key))return null;
   seen.add(key);
   const types=tswinPioneerTypes(pub);
-  return {name,publisher:true,auxiliary:types.auxiliary,regular:types.regular,tswinGroup:String(pub.group??'').trim()};
+  return {name,publisher:true,auxiliary:types.auxiliary,regular:types.regular,tswinGroup:String(pub.group??pub['@group']??pub.Group??pub.GROUP??'').trim()};
  }).filter(Boolean);
 }
 async function previewTswinJSON(event){
@@ -364,7 +364,7 @@ function applyTswinImport(){
    current.publisher=true;
    current.auxiliary=!!(current.auxiliary||person.auxiliary);
    current.regular=!!(current.regular||person.regular);
-   if(person.tswinGroup!=='')current.group=person.tswinGroup;
+   if(person.tswinGroup!==undefined && person.tswinGroup!==null)current.group=String(person.tswinGroup).trim();
    merged++;
   }else{
    publisherRoster.push({name:person.name,publisher:true,auxiliary:person.auxiliary,regular:person.regular,group:person.tswinGroup||''});
