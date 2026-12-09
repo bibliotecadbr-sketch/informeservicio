@@ -151,10 +151,11 @@ td select.publisher-select{width:100%;min-width:150px;padding:7px 5px;border:1px
     <div class="meta">
       <div class="field"><label for="year">Año</label><input id="year" type="number" min="2000" max="2100" placeholder="2026"></div>
       <div class="field"><label for="month">Mes</label><input id="month" type="text" placeholder="ENERO"></div>
-      <div class="field"><label for="group">Grupo N.º</label><input id="group" type="text" placeholder="06"></div>
+      <div class="field"><label for="group">Grupo N.º</label><input id="group" type="text" placeholder="06" oninput="refreshNameDropdowns()"></div>
       <div class="field"><label for="supervisor">Superintendente</label><input id="supervisor" type="text" placeholder="Nombre y apellidos"></div>
       <div class="field"><label for="assistant">Auxiliar</label><input id="assistant" type="text" placeholder="Nombre y apellidos"></div>
     </div>
+    <p class="section-sub">Filtro automático: al indicar el Grupo N.º, las listas de nombres mostrarán únicamente los publicadores asignados a ese grupo. Deja el campo vacío para mostrar todos los grupos.</p>
   </section>
 
   <section class="card">
@@ -224,7 +225,22 @@ function renderSecretary(){const query=(document.getElementById('secretaryFilter
 function downloadSecretaryReport(index){const r=secretaryReports[index];if(!r)return;const data={app:'Informes de Predicación',version:3,updatedAt:r.updatedAt||r.importedAt,general:r.general,publishers:r.publishers,regular:r.regular,auxiliary:r.auxiliary};download(new Blob([JSON.stringify(data,null,2)],{type:'application/json'}),`informe-grupo-${slug(r.general?.group||'grupo')}-${slug(r.general?.month||'mes')}-${r.general?.year||'ano'}.json`)}
 function deleteSecretaryReport(index){const r=secretaryReports[index];if(!r)return;if(!confirm(`¿Eliminar el informe del grupo ${r.general?.group||''}? Esta acción no afecta el archivo original del superintendente.`))return;secretaryReports.splice(index,1);saveSecretary()}
 function escapeHTML(value){return String(value).replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]))}
-function refreshNameDropdowns(){document.querySelectorAll('select[data-field="name"]').forEach(select=>{const current=select.value;const section=select.closest('table')?.id;const type=section==='regular'?'regular':section==='auxiliary'?'auxiliary':'publisher';const options=['<option value="">Seleccionar publicador</option>',...publisherRoster.filter(item=>item[type]).sort((a,b)=>a.name.localeCompare(b.name,'es',{sensitivity:'base'})).map(item=>`<option value="${escapeHTML(item.name)}">${escapeHTML(item.name)}</option>`)];if(current&&!options.some(option=>option.includes(`value="${escapeHTML(current)}"`)))options.push(`<option value="${escapeHTML(current)}">${escapeHTML(current)} (no está en esta categoría)</option>`);select.innerHTML=options.join('');select.value=current})}
+function refreshNameDropdowns(){
+ const selectedGroup=String(document.getElementById('group')?.value||'').trim();
+ document.querySelectorAll('select[data-field="name"]').forEach(select=>{
+  const current=select.value;
+  const section=select.closest('table')?.id;
+  const type=section==='regular'?'regular':section==='auxiliary'?'auxiliary':'publisher';
+  const eligible=publisherRoster.filter(item=>item[type]&&(!selectedGroup||String(item.group||'').trim()===selectedGroup)).sort((a,b)=>a.name.localeCompare(b.name,'es',{sensitivity:'base'}));
+  const options=['<option value="">Seleccionar publicador</option>',...eligible.map(item=>`<option value="${escapeHTML(item.name)}">${escapeHTML(item.name)}</option>`)];
+  if(current&&!eligible.some(item=>item.name===current)){
+   const existing=publisherRoster.find(item=>item.name===current);
+   const detail=existing?(selectedGroup&&String(existing.group||'').trim()!==selectedGroup?` · pertenece al grupo ${existing.group||'sin grupo'}`:' · no está en esta categoría'):' · no está en la lista';
+   options.push(`<option value="${escapeHTML(current)}">${escapeHTML(current)}${escapeHTML(detail)}</option>`);
+  }
+  select.innerHTML=options.join('');select.value=current;
+ });
+}
 function renumberRows(id){document.querySelectorAll(`#${id} tbody tr`).forEach((tr,i)=>{tr.querySelector('td.num').textContent=String(i+1).padStart(2,'0')})}
 function addRow(id){const body=document.querySelector(`#${id} tbody`);body.insertAdjacentHTML('beforeend',rowHTML(body.rows.length,id));refreshNameDropdowns();renumberRows(id);scheduleSave()}
 function removeRow(id,index){const body=document.querySelector(`#${id} tbody`);if(body.rows.length<=1){alert('Cada sección debe conservar al menos una fila.');return}const row=body.rows[index];if(!row)return;if(!confirm('¿Eliminar esta fila y sus datos?'))return;row.remove();renumberRows(id);scheduleSave()}
